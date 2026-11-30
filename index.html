@@ -120,6 +120,23 @@
   .spread { color: var(--warn); font-size: 12px; padding: 6px 10px 2px; border-top: 1px dashed var(--line); }
   .over { color: var(--warn); font-weight: 600; }
   .ok { color: var(--accent); font-weight: 600; }
+  .options { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+  .options-head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .options-sub { text-transform: none; letter-spacing: 0; margin-left: 4px; }
+  .option { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px dashed var(--line); }
+  .option:nth-of-type(2) { border-top: 0; }
+  .opt-name { font-size: 13px; min-width: 0; flex: 1; }
+  .option.selected .opt-name { font-weight: 600; }
+  .opt-sub { display: block; color: var(--muted); font-size: 11px; }
+  .opt-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .opt-price { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .option.selected .opt-price { color: var(--accent); font-weight: 600; }
+  .opt-selected { color: var(--accent); font-size: 11px; font-weight: 600; }
+  .use { font-size: 11px; padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--accent); }
+  .tag {
+    display: inline-block; background: var(--accent-soft); color: var(--accent);
+    border-radius: 5px; padding: 0 5px; font-size: 10px; margin-left: 5px; vertical-align: 1px;
+  }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .missing { color: var(--warn); }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -157,8 +174,10 @@
     </div>
     <p class="hint">
       Her satıra bir ürün. Marka + miktar yazarsan eşleşme daha iyi olur:
-      <code>Pınar Süt 1 L</code>. Barkod (8–14 hane) veya
-      <code>0EVV | Mandalina</code> da çalışır.
+      <code>Pınar Süt 1 L</code>. Ölçü yazarsan aynı boydaki ürünler
+      karşılaştırılır; sonuçta <b>Seçenekler</b>'den daha ucuzunu veya
+      yarım yağlı/laktozsuz gibi başka bir türü seçebilirsin.
+      Barkod (8–14 hane) veya <code>0EVV | Mandalina</code> da çalışır.
     </p>
   </section>
 
@@ -202,6 +221,7 @@ const statusEl = $("#status");
 const statusText = $("#statusText");
 const barEl = $("#bar");
 const resultsEl = $("#results");
+let lastState = null;
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -210,6 +230,69 @@ function esc(s) {
 }
 function tl(n) {
   return Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺";
+}
+function trLower(s) {
+  return String(s == null ? "" : s).replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase();
+}
+// "1 L", "500 g", "30 adet" gibi ölçüleri karşılaştırılabilir hale getirir.
+function sizesIn(text) {
+  const s = trLower(text).replace(/'/g, " ");
+  const re = /(\d+(?:[.,]\d+)?)\s*(kg|gr|g|lt|l|litre|ml|adet|li)\b/g;
+  const out = [];
+  let m;
+  while ((m = re.exec(s))) {
+    const amount = Number(m[1].replace(",", "."));
+    const unit = m[2];
+    let base = "adet";
+    let mult = 1;
+    if (unit === "kg") { base = "g"; mult = 1000; }
+    else if (unit === "gr" || unit === "g") { base = "g"; }
+    else if (unit === "lt" || unit === "l" || unit === "litre") { base = "ml"; mult = 1000; }
+    else if (unit === "ml") { base = "ml"; }
+    out.push({ amount: Math.round(amount * mult * 100) / 100, base });
+  }
+  return out;
+}
+function matchesSizes(title, sizes) {
+  const have = sizesIn(title);
+  return sizes.every((q) => have.some((h) => h.base === q.base && Math.abs(h.amount - q.amount) < 0.01));
+}
+function variantTags(title) {
+  const t = trLower(title);
+  const tags = [];
+  if (t.includes("laktozsuz")) tags.push("laktozsuz");
+  if (t.includes("yarım yağlı")) tags.push("yarım yağlı");
+  else if (t.includes("tam yağlı")) tags.push("tam yağlı");
+  if (t.includes("organik")) tags.push("organik");
+  if (t.includes("protein")) tags.push("proteinli");
+  if (t.includes("barista")) tags.push("barista");
+  const m = t.match(/%\s*(\d+(?:[.,]\d+)?)/);
+  if (m) tags.push("%" + m[1].replace(".", ","));
+  return [...new Set(tags)].slice(0, 3);
+}
+function brandKeyOf(brand) {
+  const first = trLower(brand).split(/\s+/)[0] || "";
+  return first.replace(/[^a-zçğıöşü0-9]/g, "");
+}
+// Birim fiyatı ("70,50 ₺/Lt") sayı + birim olarak okur.
+function unitInfo(offer) {
+  const m = String((offer && offer.unit) || "").match(/([\d.,]+)\s*₺\s*\/\s*(\S+)/);
+  if (!m) return null;
+  const value = Number(m[1].replace(/\./g, "").replace(",", "."));
+  return { value, unit: trLower(m[2]) };
+}
+// Ölçü belirtilmemişse aynı birimde (ör. hepsi ₺/Lt) en iyi birim fiyatı öne alır.
+function sortCheapest(list) {
+  const infos = list.map((c) => unitInfo(c.offers[0]));
+  const units = new Set(infos.filter(Boolean).map((i) => i.unit));
+  if (infos.every(Boolean) && units.size === 1) {
+    return list.slice().sort((a, b) => unitInfo(a.offers[0]).value - unitInfo(b.offers[0]).value);
+  }
+  return list.slice().sort((a, b) => a.offers[0].price - b.offers[0].price);
+}
+function allSameUnit(list) {
+  const infos = list.map((c) => unitInfo(c.offers[0]));
+  return infos.every(Boolean) && new Set(infos.map((i) => i.unit)).size === 1;
 }
 function metersBetween(a, b) {
   const R = 6371000;
@@ -304,13 +387,16 @@ async function api(path, body) {
 async function lookup(line, ref) {
   const pin = line.match(/^([A-Za-z0-9]{3,10})\s*[|:]\s*(.+)$/);
   let json;
+  let exact = false;
   if (pin && !/^\d+$/.test(pin[1])) {
+    exact = true;
     json = await api("/api/v2/searchByIdentity", {
       identity: pin[1], identityType: "ID",
       latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
       depots: DEPOTS.map((d) => d.id),
     });
   } else if (/^\d{8,14}$/.test(line)) {
+    exact = true;
     json = await api("/api/v2/searchByIdentity", {
       identity: line, identityType: "BARCODE",
       latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
@@ -318,34 +404,86 @@ async function lookup(line, ref) {
     });
   } else {
     json = await api("/api/v2/search", {
-      keywords: line, pages: 0, size: 5,
+      keywords: line, pages: 0, size: 25,
       latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
       depots: DEPOTS.map((d) => d.id),
     });
   }
 
-  const product = (json.content || [])[0];
-  if (!product) return { query: line, found: false };
+  const toCandidate = (product) => {
+    const offers = (product.productDepotInfoList || [])
+      .map((o) => {
+        const depot = DEPOT_BY_ID[o.depotId];
+        if (!depot) return null;
+        return {
+          depotId: o.depotId,
+          market: depot.market,
+          branch: depot.branch,
+          price: Number(o.price),
+          unit: o.unitPrice || "",
+          discount: !!o.discount,
+          normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
+          time: o.indexTime || "",
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.price - b.price);
+    return { title: product.title, id: product.id, brand: product.brand || "", offers };
+  };
 
-  const offers = (product.productDepotInfoList || [])
-    .map((o) => {
-      const depot = DEPOT_BY_ID[o.depotId];
-      if (!depot) return null;
-      return {
-        depotId: o.depotId,
-        market: depot.market,
-        branch: depot.branch,
-        price: Number(o.price),
-        unit: o.unitPrice || "",
-        discount: !!o.discount,
-        normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
-        time: o.indexTime || "",
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.price - b.price);
+  const content = json.content || [];
+  const seen = new Set();
+  const candidates = content.map(toCandidate).filter((c) => {
+    if (!c.offers.length) return false;
+    const best = c.offers[0];
+    const key = `${c.title}|${best.price}|${best.market}|${best.unit}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!candidates.length) {
+    const fallback = content[0];
+    return {
+      query: line, found: !!fallback,
+      title: fallback ? fallback.title : "", id: fallback ? fallback.id : null,
+      offers: [], options: [],
+    };
+  }
 
-  return { query: line, found: true, title: product.title, id: product.id, offers };
+  if (exact) {
+    const only = candidates[0];
+    return {
+      query: line, found: true, title: only.title, id: only.id, brand: only.brand,
+      offers: only.offers, options: [],
+    };
+  }
+
+  // Marka yazıldıysa (ör. "Pınar Süt 1 L") o markada kal.
+  const queryLower = trLower(line);
+  let pool = candidates;
+  const key = brandKeyOf(candidates[0].brand);
+  if (key.length >= 3 && queryLower.includes(key)) {
+    const sameBrand = candidates.filter((c) => trLower(c.brand).includes(key));
+    if (sameBrand.length) pool = sameBrand;
+  }
+
+  // Ölçü yazıldıysa yalnızca aynı boydakiler (1 L, 500 g, 30 adet).
+  const sizes = sizesIn(line);
+  const matched = sizes.length ? pool.filter((c) => matchesSizes(c.title, sizes)) : [];
+  const useSize = matched.length > 0;
+  const ranked = useSize
+    ? matched.slice().sort((a, b) => a.offers[0].price - b.offers[0].price)
+    : sortCheapest(pool);
+  const chosen = useSize || allSameUnit(pool) ? ranked[0] : pool[0];
+
+  const cap = useSize ? 15 : 10;
+  let options = ranked.slice(0, cap);
+  if (!options.some((o) => o.id === chosen.id)) options = [chosen, ...options.slice(0, cap - 1)];
+
+  return {
+    query: line, found: true, title: chosen.title, id: chosen.id, brand: chosen.brand,
+    offers: chosen.offers, options,
+  };
 }
 
 async function mapLimit(items, limit, fn, onProgress) {
@@ -367,13 +505,13 @@ async function mapLimit(items, limit, fn, onProgress) {
 function compute(results, distById) {
   const dist = distById || distancesFrom(HOME);
   const chosen = [];
-  for (const r of results) {
-    if (!r.found || !r.offers.length) continue;
+  results.forEach((r, srcIndex) => {
+    if (!r.found || !r.offers.length) return;
     const best = r.offers[0];
     const worst = r.offers[r.offers.length - 1];
     const avg = r.offers.reduce((s, o) => s + o.price, 0) / r.offers.length;
-    chosen.push({ ...r, best, worst, avg, spread: worst.price - best.price });
-  }
+    chosen.push({ ...r, srcIndex, best, worst, avg, spread: worst.price - best.price });
+  });
 
   const groups = new Map();
   for (const r of chosen) {
@@ -459,10 +597,11 @@ function render(results, distById, located) {
   }
   h += `<div class="market"><div class="market-head"><b>Tur toplamı</b><span class="sum">${tl(grandTotal)}</span></div></div></section>`;
 
-  h += `<h2>Ürün ürün</h2><section class="card">`;
+  h += `<h2>Ürün ürün</h2><section class="card">
+    <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilirsin.</p>`;
   for (const r of chosen) {
-    const diff = r.avg - r.best.price;
-    h += `<details><summary><span class="title">${esc(r.query)}<span class="match">${esc(r.title)}</span></span>
+    const optionCount = r.options && r.options.length > 1 ? ` · ${r.options.length} seçenek` : "";
+    h += `<details><summary><span class="title">${esc(r.query)}<span class="match">${esc(r.title)}${optionCount}</span></span>
       <span class="best">${tl(r.best.price)}</span></summary><div class="offers">`;
     for (const o of r.offers) {
       const isBest = o === r.best;
@@ -476,6 +615,22 @@ function render(results, distById, located) {
     }
     if (r.spread > 0.005) {
       h += `<div class="spread">En pahalı seçenek: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} fark</div>`;
+    }
+    if (r.options && r.options.length > 1) {
+      h += `<div class="options"><div class="options-head">Seçenekler <span class="options-sub">fiyata göre</span></div>`;
+      r.options.forEach((o, oi) => {
+        const p = o.offers[0];
+        const selected = o.id === r.id;
+        const tags = variantTags(o.title).map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+        h += `<div class="option ${selected ? "selected" : ""}">
+          <span class="opt-name">${esc(o.title)}${tags}
+            <span class="opt-sub">${esc(p.market)} · ${esc(p.branch)}${p.unit ? " · " + esc(p.unit) : ""}</span></span>
+          <span class="opt-right"><span class="opt-price">${tl(p.price)}</span>${selected
+            ? `<span class="opt-selected">seçili</span>`
+            : `<button type="button" class="use" onclick="useOption(${r.srcIndex}, ${oi})">Seç</button>`}</span>
+        </div>`;
+      });
+      h += `</div>`;
     }
     h += `</div></details>`;
   }
@@ -524,6 +679,32 @@ function plainText(results, distById) {
   return lines.join("\n");
 }
 
+function paint() {
+  if (!lastState) return;
+  render(lastState.results, lastState.distById, lastState.located);
+  const copyBtn = document.createElement("button");
+  copyBtn.textContent = "Özeti kopyala";
+  copyBtn.style.marginTop = "14px";
+  copyBtn.onclick = async () => {
+    const ok = await copyText(plainText(lastState.results, lastState.distById));
+    toast(ok ? "Kopyalandı" : "Kopyalanamadı");
+  };
+  resultsEl.appendChild(copyBtn);
+}
+
+function useOption(srcIndex, optionIndex) {
+  if (!lastState) return;
+  const results = lastState.results.map((r, i) => {
+    if (i !== srcIndex) return r;
+    const opt = (r.options || [])[optionIndex];
+    if (!opt) return r;
+    return { ...r, title: opt.title, id: opt.id, brand: opt.brand, offers: opt.offers };
+  });
+  lastState = { ...lastState, results };
+  paint();
+  toast("Seçim güncellendi");
+}
+
 async function run() {
   const raw = listEl.value.trim();
   if (!raw) {
@@ -558,15 +739,8 @@ async function run() {
     });
 
     statusEl.hidden = true;
-    render(results, distById, !!pos);
-    const copyBtn = document.createElement("button");
-    copyBtn.textContent = "Özeti kopyala";
-    copyBtn.style.marginTop = "14px";
-    copyBtn.onclick = async () => {
-      const ok = await copyText(plainText(results, distById));
-      toast(ok ? "Kopyalandı" : "Kopyalanamadı");
-    };
-    resultsEl.appendChild(copyBtn);
+    lastState = { results, distById, located: !!pos };
+    paint();
   } catch (e) {
     statusEl.hidden = true;
     resultsEl.innerHTML = `<section class="card"><b>Bir şeyler ters gitti.</b><p class="note">${esc(String(e))}</p></section>`;
@@ -587,6 +761,7 @@ function init() {
     listEl.value = "";
     localStorage.removeItem(STORAGE_KEY);
     resultsEl.innerHTML = "";
+    lastState = null;
     listEl.focus();
   });
   listEl.addEventListener("keydown", (e) => {

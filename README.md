@@ -11,6 +11,7 @@ Ataşehir'deki altı market şubesinde (Şok, BİM, A101, iki Migros ve Carrefou
 1. Listeyi her satıra bir ürün gelecek şekilde yapıştır (`Pınar Süt 1 L` gibi marka + miktar en iyi sonucu verir).
 2. **Karşılaştır**'a bas.
 3. Sonuçlar market market, ürün ürün ve "tek markette alsam?" olarak gösterilir.
+4. Ürün detayında **Seçenekler** listesinden aynı ölçüye uyan daha ucuz ürünü veya yarım yağlı/laktozsuz gibi başka bir türü **Seç** ile değiştir; toplamlar anında güncellenir.
 
 iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanılabilir.
 
@@ -20,6 +21,7 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 - TÜBİTAK verisi şube bazında eksik olabilir; bazı ürünler tek markette görünebilir.
 - Mesafeler, izin verirsen bulunduğun konuma göre hesaplanır; izin yoksa yaklaşık gösterilir.
 - "En pahalı seçime göre" kutusu, her ürünü en iyi fiyatından almanın en pahalı seçeneğe göre farkını gösterir; "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
+- Ölçü yazılan aramalarda (ör. `süt 1 l`) yalnızca aynı boydaki ürünler karşılaştırılır; marka yazıldıysa o markada kalınır.
 - Sayfa yalnızca kişisel kullanım için, sunucu tarafı yoktur.
 
 ## Yerelde çalıştırma
