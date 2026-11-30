@@ -12,6 +12,7 @@ Ataşehir'deki altı market şubesinde (Şok, BİM, A101, iki Migros ve Carrefou
 2. **Karşılaştır**'a bas.
 3. Sonuçlar market market, ürün ürün ve "tek markette alsam?" olarak gösterilir.
 4. Ürün detayında **Seçenekler** listesinden aynı ölçüye uyan daha ucuz ürünü veya yarım yağlı/laktozsuz gibi başka bir türü **Seç** ile değiştir; toplamlar anında güncellenir.
+5. Adet için satırı `2 x süt 1 l` (veya `2 adet süt 1 l`, `süt 1 l x2`) yaz ya da ürün detayındaki **− / +** düğmelerini kullan. Tüm toplamlar, market grupları ve tasarruf adetle çarpılarak hesaplanır.
 
 iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanılabilir.
 

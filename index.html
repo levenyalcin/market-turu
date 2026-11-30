@@ -89,7 +89,22 @@
   .item { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0 0; font-size: 14px; }
   .item .name { color: var(--text); }
   .item .sub { color: var(--muted); font-size: 12px; display: block; }
-  .item .price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item .price { font-variant-numeric: tabular-nums; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; }
+  .item .unitp { color: var(--muted); font-size: 11px; }
+  .qty-badge {
+    display: inline-block; background: var(--accent-soft); color: var(--accent);
+    border-radius: 5px; padding: 0 5px; font-size: 10px; margin-left: 5px;
+    vertical-align: 1px; font-weight: 600;
+  }
+  .qty-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 2px 0 8px; }
+  .qty-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+  .step {
+    font-size: 15px; line-height: 1; font-weight: 600; padding: 3px 10px;
+    border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text);
+  }
+  .step:active { background: var(--bg); }
+  .qty-val { min-width: 22px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .qty-sum { color: var(--muted); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
   details { border-top: 1px solid var(--line); padding: 10px 0; }
   details:first-of-type { border-top: 0; }
   summary {
@@ -174,9 +189,11 @@
     </div>
     <p class="hint">
       Her satıra bir ürün. Marka + miktar yazarsan eşleşme daha iyi olur:
-      <code>Pınar Süt 1 L</code>. Ölçü yazarsan aynı boydaki ürünler
-      karşılaştırılır; sonuçta <b>Seçenekler</b>'den daha ucuzunu veya
-      yarım yağlı/laktozsuz gibi başka bir türü seçebilirsin.
+      <code>Pınar Süt 1 L</code>. Adet için <code>2 x süt 1 l</code>,
+      <code>2 adet süt 1 l</code> veya <code>süt 1 l x2</code> yazabilirsin.
+      Ölçü yazarsan aynı boydaki ürünler karşılaştırılır; sonuçta
+      <b>Seçenekler</b>'den daha ucuzunu veya yarım yağlı/laktozsuz gibi
+      başka bir türü seçebilir, <b>− / +</b> ile adet ayarlayabilirsin.
       Barkod (8–14 hane) veya <code>0EVV | Mandalina</code> da çalışır.
     </p>
   </section>
@@ -273,6 +290,33 @@ function variantTags(title) {
 function brandKeyOf(brand) {
   const first = trLower(brand).split(/\s+/)[0] || "";
   return first.replace(/[^a-zçğıöşü0-9]/g, "");
+}
+function clampQty(n) {
+  const q = Math.round(Number(n));
+  return Math.min(Math.max(Number.isFinite(q) && q > 0 ? q : 1, 1), 99);
+}
+// "2 x süt 1 l", "2 adet süt 1 l" veya "süt 1 l x2" → adet 2, ürün "süt 1 l".
+function parseQty(raw) {
+  let text = String(raw || "").trim();
+  let qty = 1;
+  let m = text.match(/^(\d{1,2})\s*(?:x|×|\*)(?!\d)\s*(.+)$/i);
+  if (m) {
+    qty = parseInt(m[1], 10);
+    text = m[2].trim();
+  } else {
+    m = text.match(/^(\d{1,2})\s*(?:adet|tane)\s+(.+)$/i);
+    if (m) {
+      qty = parseInt(m[1], 10);
+      text = m[2].trim();
+    } else {
+      m = text.match(/^(.*?)\s*(?:x|×|\*)\s*(\d{1,2})$/i);
+      if (m) {
+        text = m[1].trim();
+        qty = parseInt(m[2], 10);
+      }
+    }
+  }
+  return { qty: clampQty(qty), text };
 }
 // Birim fiyatı ("70,50 ₺/Lt") sayı + birim olarak okur.
 function unitInfo(offer) {
@@ -507,10 +551,16 @@ function compute(results, distById) {
   const chosen = [];
   results.forEach((r, srcIndex) => {
     if (!r.found || !r.offers.length) return;
+    const qty = clampQty(r.qty);
     const best = r.offers[0];
     const worst = r.offers[r.offers.length - 1];
     const avg = r.offers.reduce((s, o) => s + o.price, 0) / r.offers.length;
-    chosen.push({ ...r, srcIndex, best, worst, avg, spread: worst.price - best.price });
+    chosen.push({
+      ...r, qty, srcIndex, best, worst, avg,
+      spread: worst.price - best.price,
+      lineTotal: best.price * qty,
+      worstTotal: worst.price * qty,
+    });
   });
 
   const groups = new Map();
@@ -529,20 +579,20 @@ function compute(results, distById) {
     }
     const g = groups.get(key);
     g.items.push(r);
-    g.total += r.best.price;
+    g.total += r.lineTotal;
   }
   const groupList = [...groups.values()].sort((a, b) => b.total - a.total);
-  const grandTotal = chosen.reduce((s, r) => s + r.best.price, 0);
-  const maxTotal = chosen.reduce((s, r) => s + r.worst.price, 0);
+  const grandTotal = chosen.reduce((s, r) => s + r.lineTotal, 0);
+  const maxTotal = chosen.reduce((s, r) => s + r.worstTotal, 0);
   const savings = maxTotal - grandTotal;
 
   const single = DEPOTS.map((d) => {
     const rows = results
       .filter((r) => r.found)
-      .map((r) => ({ r, o: r.offers.find((o) => o.depotId === d.id) }))
+      .map((r) => ({ r, qty: clampQty(r.qty), o: r.offers.find((o) => o.depotId === d.id) }))
       .filter((x) => x.o);
-    const optimal = rows.reduce((s, x) => s + x.r.offers[0].price, 0);
-    const total = rows.reduce((s, x) => s + x.o.price, 0);
+    const optimal = rows.reduce((s, x) => s + x.r.offers[0].price * x.qty, 0);
+    const total = rows.reduce((s, x) => s + x.o.price * x.qty, 0);
     return {
       depotId: d.id,
       market: d.market,
@@ -590,19 +640,28 @@ function render(results, distById, located) {
       <div class="market-head"><b>${esc(g.market)}<span class="branch">${esc(g.branch)}</span>${g.dist != null ? `<span class="dist">${g.dist} m</span>` : ""}</b>
       <span class="sum">${tl(g.total)}</span></div>`;
     for (const r of g.items) {
-      h += `<div class="item"><span class="name">${esc(r.query)}<span class="sub">${esc(r.title)}</span></span>
-        <span class="price">${tl(r.best.price)}</span></div>`;
+      const many = r.qty > 1;
+      h += `<div class="item"><span class="name">${esc(r.query)}${many ? `<span class="qty-badge">${r.qty} adet</span>` : ""}<span class="sub">${esc(r.title)}</span></span>
+        <span class="price">${many ? `<span class="unitp">${r.qty} × ${tl(r.best.price)}</span>` : ""}${tl(r.lineTotal)}</span></div>`;
     }
     h += `</div>`;
   }
   h += `<div class="market"><div class="market-head"><b>Tur toplamı</b><span class="sum">${tl(grandTotal)}</span></div></div></section>`;
 
   h += `<h2>Ürün ürün</h2><section class="card">
-    <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilirsin.</p>`;
+    <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilir, <b>− / +</b> ile adet ayarlayabilirsin.</p>`;
   for (const r of chosen) {
+    const many = r.qty > 1;
     const optionCount = r.options && r.options.length > 1 ? ` · ${r.options.length} seçenek` : "";
-    h += `<details><summary><span class="title">${esc(r.query)}<span class="match">${esc(r.title)}${optionCount}</span></span>
-      <span class="best">${tl(r.best.price)}</span></summary><div class="offers">`;
+    const qtyNote = many ? ` · ${r.qty} adet` : "";
+    h += `<details data-idx="${r.srcIndex}"><summary><span class="title">${esc(r.query)}<span class="match">${esc(r.title)}${optionCount}${qtyNote}</span></span>
+      <span class="best">${tl(r.lineTotal)}</span></summary><div class="offers">
+      <div class="qty-row"><span class="qty-label">Adet</span>
+        <button type="button" class="step" onclick="setQty(${r.srcIndex}, -1)" aria-label="Azalt">−</button>
+        <span class="qty-val">${r.qty}</span>
+        <button type="button" class="step" onclick="setQty(${r.srcIndex}, 1)" aria-label="Artır">+</button>
+        <span class="qty-sum">${many ? `${r.qty} × ${tl(r.best.price)} = ${tl(r.lineTotal)}` : "1 adet"}</span>
+      </div>`;
     for (const o of r.offers) {
       const isBest = o === r.best;
       const d = r.avg - o.price;
@@ -614,7 +673,9 @@ function render(results, distById, located) {
       </div>`;
     }
     if (r.spread > 0.005) {
-      h += `<div class="spread">En pahalı seçenek: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} fark</div>`;
+      const spreadTotal = r.worstTotal - r.lineTotal;
+      const qtyPart = many ? ` · ${r.qty} adet: ${tl(spreadTotal)} fark` : "";
+      h += `<div class="spread">En pahalı seçenek: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} fark${qtyPart}</div>`;
     }
     if (r.options && r.options.length > 1) {
       h += `<div class="options"><div class="options-head">Seçenekler <span class="options-sub">fiyata göre</span></div>`;
@@ -671,7 +732,10 @@ function plainText(results, distById) {
   for (const g of groupList) {
     lines.push("");
     lines.push(`${g.market} · ${g.branch} — ${tl(g.total)}`);
-    for (const r of g.items) lines.push(`  ${r.query} — ${tl(r.best.price)}`);
+    for (const r of g.items) {
+      if (r.qty > 1) lines.push(`  ${r.qty} × ${r.query} — ${tl(r.lineTotal)} (birim ${tl(r.best.price)})`);
+      else lines.push(`  ${r.query} — ${tl(r.best.price)}`);
+    }
   }
   lines.push("");
   lines.push(`Tur toplamı: ${tl(grandTotal)}`);
@@ -681,7 +745,15 @@ function plainText(results, distById) {
 
 function paint() {
   if (!lastState) return;
+  const open = new Set(
+    [...resultsEl.querySelectorAll("details[data-idx]")]
+      .filter((d) => d.open)
+      .map((d) => d.getAttribute("data-idx"))
+  );
   render(lastState.results, lastState.distById, lastState.located);
+  resultsEl.querySelectorAll("details[data-idx]").forEach((d) => {
+    if (open.has(d.getAttribute("data-idx"))) d.open = true;
+  });
   const copyBtn = document.createElement("button");
   copyBtn.textContent = "Özeti kopyala";
   copyBtn.style.marginTop = "14px";
@@ -690,6 +762,16 @@ function paint() {
     toast(ok ? "Kopyalandı" : "Kopyalanamadı");
   };
   resultsEl.appendChild(copyBtn);
+}
+
+function setQty(srcIndex, delta) {
+  if (!lastState) return;
+  const results = lastState.results.map((r, i) => {
+    if (i !== srcIndex) return r;
+    return { ...r, qty: clampQty(clampQty(r.qty) + delta) };
+  });
+  lastState = { ...lastState, results };
+  paint();
 }
 
 function useOption(srcIndex, optionIndex) {
@@ -712,7 +794,7 @@ async function run() {
     listEl.focus();
     return;
   }
-  const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const lines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map(parseQty).filter((x) => x.text);
   runBtn.disabled = true;
   clearBtn.disabled = true;
   statusEl.hidden = false;
@@ -727,11 +809,12 @@ async function run() {
     renderChips(distById);
     statusText.textContent = `0 / ${lines.length} ürün sorgulanıyor…`;
 
-    const results = await mapLimit(lines, 4, async (line) => {
+    const results = await mapLimit(lines, 4, async ({ qty, text }) => {
       try {
-        return await lookup(line, ref);
+        const res = await lookup(text, ref);
+        return { ...res, qty };
       } catch (e) {
-        return { query: line, found: false, error: String(e) };
+        return { query: text, found: false, error: String(e), qty };
       }
     }, (done, total) => {
       statusText.textContent = `${done} / ${total} ürün sorgulanıyor…`;
