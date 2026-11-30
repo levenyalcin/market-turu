@@ -175,6 +175,28 @@
   }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .missing { color: var(--warn); }
+  .search-wrap { position: relative; margin-bottom: 12px; }
+  #search {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--bg); color: var(--text); font: inherit; font-size: 15px;
+  }
+  #search:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .search-results {
+    position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); max-height: 280px; overflow-y: auto; z-index: 5;
+  }
+  .search-item {
+    display: flex; justify-content: space-between; gap: 8px; padding: 9px 12px;
+    border-top: 1px solid var(--line); cursor: pointer; font-size: 14px;
+  }
+  .search-item:first-child { border-top: 0; }
+  .search-item:active { background: var(--bg); }
+  .search-item .si-title { min-width: 0; }
+  .search-item .si-sub { color: var(--muted); font-size: 12px; display: block; }
+  .search-item .si-price { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .search-empty { color: var(--muted); font-size: 13px; padding: 10px 12px; }
+  .missing-markets { color: var(--muted); font-size: 11px; padding: 4px 0 2px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 8px 0; border-top: 1px solid var(--line); }
   th { color: var(--muted); font-size: 12px; font-weight: 500; border-top: 0; }
@@ -202,6 +224,10 @@
   </header>
 
   <section class="card">
+    <div class="search-wrap">
+      <input id="search" type="search" placeholder="Ürün ara ve listeye ekle…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <div id="searchResults" class="search-results" hidden></div>
+    </div>
     <label for="list">Alışveriş listesi</label>
     <textarea id="list" spellcheck="false"></textarea>
     <div class="actions">
@@ -752,6 +778,11 @@ function render(results, distById, located) {
         ${isBest && d > 0.005 ? `<span class="diff">ort. ${tl(d)} altında</span>` : ""}</span>
       </div>`;
     }
+    const missingDepots = DEPOTS.filter((d) => !r.offers.some((o) => o.depotId === d.id));
+    const missingMarkets = [...new Set(missingDepots.map((d) => d.market))];
+    if (missingMarkets.length) {
+      h += `<div class="missing-markets">Diğer şubelerde fiyat yok: ${missingMarkets.map((m) => esc(m)).join(" · ")}</div>`;
+    }
     if (r.spread > 0.005) {
       const spreadTotal = r.worstTotal - r.lineTotal;
       const qtyPart = many ? ` · ${r.qty} adet: ${tl(spreadTotal)} tasarruf` : "";
@@ -935,6 +966,96 @@ function init() {
   listEl.value = saved || "Pınar Süt 1 L\nYumurta 30 Adet\nMandalina 1 Kg";
   listEl.addEventListener("input", () => localStorage.setItem(STORAGE_KEY, listEl.value));
   runBtn.addEventListener("click", run);
+  const searchInput = $("#search");
+  const searchResults = $("#searchResults");
+  let searchTimer = null;
+  async function doSearch(q) {
+    if (q.trim().length < 2) {
+      searchResults.hidden = true;
+      searchResults.innerHTML = "";
+      return;
+    }
+    try {
+      const json = await api("/api/v2/search", {
+        keywords: q.trim(), pages: 0, size: 12,
+        latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
+        depots: DEPOTS.map((d) => d.id),
+      });
+      const content = json.content || [];
+      const seen = new Set();
+      const items = [];
+      for (const p of content) {
+        if (seen.has(p.title)) continue;
+        seen.add(p.title);
+        const offers = (p.productDepotInfoList || [])
+          .map((o) => {
+            const depot = DEPOT_BY_ID[o.depotId];
+            if (!depot) return null;
+            return {
+              market: depot.market, branch: depot.branch,
+              price: Number(o.price), discount: !!o.discount,
+              normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a.price - b.price);
+        if (!offers.length) continue;
+        items.push({ title: p.title, brand: p.brand || "", best: offers[0], count: offers.length });
+        if (items.length >= 8) break;
+      }
+      if (!items.length) {
+        searchResults.innerHTML = `<div class="search-empty">Sonuç bulunamadı.</div>`;
+        searchResults.hidden = false;
+        searchResults._items = [];
+        return;
+      }
+      searchResults.innerHTML = items
+        .map((it, i) => {
+          const badge = it.best.discount
+            ? ` <span class="badge">indirim${it.best.normal ? " %" + Math.round((it.best.normal - it.best.price) / it.best.normal * 100) : ""}</span>`
+            : "";
+          return `<div class="search-item" data-idx="${i}">
+            <span class="si-title">${esc(it.title)}${badge}<span class="si-sub">${esc(it.best.market)} · ${esc(it.best.branch)} · ${it.count} şube</span></span>
+            <span class="si-price">${tl(it.best.price)}</span>
+          </div>`;
+        })
+        .join("");
+      searchResults.hidden = false;
+      searchResults._items = items;
+    } catch (e) {
+      searchResults.innerHTML = `<div class="search-empty">Arama hatası.</div>`;
+      searchResults.hidden = false;
+      searchResults._items = [];
+    }
+  }
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => doSearch(searchInput.value), 350);
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      searchResults.hidden = true;
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (!searchResults.contains(e.target) && e.target !== searchInput) {
+      searchResults.hidden = true;
+    }
+  });
+  searchResults.addEventListener("click", (e) => {
+    const item = e.target.closest(".search-item");
+    if (!item) return;
+    const idx = Number(item.dataset.idx);
+    const it = (searchResults._items || [])[idx];
+    if (!it) return;
+    const lines = listEl.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (!lines.includes(it.title)) lines.push(it.title);
+    listEl.value = lines.join("\n");
+    listEl.dispatchEvent(new Event("input", { bubbles: true }));
+    searchResults.hidden = true;
+    searchInput.value = "";
+    toast("Listeye eklendi");
+  });
   clearBtn.addEventListener("click", () => {
     listEl.value = "";
     localStorage.removeItem(STORAGE_KEY);

@@ -22,7 +22,8 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 - TÜBİTAK verisi şube bazında eksik olabilir; bazı ürünler tek markette görünebilir.
 - Mesafeler, izin verirsen bulunduğun konuma göre hesaplanır; izin yoksa yaklaşık gösterilir.
 - "Aynı üründe şube farkı" kutusu, seçili her ürünün aynı ürün olarak şubeler arasındaki en pahalı fiyatına göre toplam tasarrufu ve bu tutarın hangi ürünlerden geldiğini gösterir; farklı marka veya tür (organik, gezen tavuk, laktozsuz vb.) bu karşılaştırmaya dahil edilmez. "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
-- Seçili ürünlerin şubelerde indirimde olan kayıtları **İndirimli ürünler** bölümünde listelenir; indirim yüzdesi, tutarı veya fiyata göre sıralanabilir. Her üründe indirim rozeti (ör. `indirim %29`) ve eski fiyat çizgili gösterilir.
+- **Ürün ara:** Listeye eklemek için arama kutusuna yaz; sonuçlar şube sayısı ve en ucuz fiyatla listelenir, tıklayıp listeye ekle.
+- **Diğer şubeler:** Ürün detayında fiyatı olmayan şubeler "Diğer şubelerde fiyat yok: …" olarak gösterilir.
 - Sayfa yalnızca kişisel kullanım için, sunucu tarafı yoktur.
 
 ## Yerelde çalıştırma
