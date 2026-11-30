@@ -140,6 +140,7 @@
   .options { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
   .options-head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
   .options-sub { text-transform: none; letter-spacing: 0; margin-left: 4px; }
+  .options-range { color: var(--muted); font-size: 11px; padding: 2px 0 6px; }
   .option { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px dashed var(--line); }
   .option:nth-of-type(2) { border-top: 0; }
   .opt-name { font-size: 13px; min-width: 0; flex: 1; }
@@ -703,7 +704,13 @@ function render(results, distById, located) {
       h += `<div class="sole">Bu ürün 6 şubede yalnızca bu markette listeleniyor; karşılaştırılacak şube farkı yok.</div>`;
     }
     if (r.options && r.options.length > 1) {
-      h += `<div class="options"><div class="options-head">Seçenekler <span class="options-sub">fiyata göre</span></div>`;
+      const optPrices = r.options.map((o) => o.offers[0].price);
+      const optMin = Math.min(...optPrices);
+      const optMax = Math.max(...optPrices);
+      const rangeLine = optMax - optMin > 0.005
+        ? `<div class="options-range">Seçenekler arasında ${tl(optMax - optMin)} fark · en ucuz ${tl(optMin)} · en pahalı ${tl(optMax)}</div>`
+        : "";
+      h += `<div class="options"><div class="options-head">Seçenekler <span class="options-sub">fiyata göre</span></div>${rangeLine}`;
       r.options.forEach((o, oi) => {
         const p = o.offers[0];
         const selected = o.id === r.id;
