@@ -21,7 +21,7 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 - Fiyatlar günlük güncellenir; raf fiyatı farklı olabilir.
 - TÜBİTAK verisi şube bazında eksik olabilir; bazı ürünler tek markette görünebilir.
 - Mesafeler, izin verirsen bulunduğun konuma göre hesaplanır; izin yoksa yaklaşık gösterilir.
-- "En pahalı seçime göre" kutusu, her ürünü en iyi fiyatından almanın en pahalı seçeneğe göre farkını gösterir; "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
+- "Aynı üründe şube farkı" kutusu, seçili her ürünün aynı ürün olarak şubeler arasındaki en pahalı fiyatına göre toplam tasarrufu ve bu tutarın hangi ürünlerden geldiğini gösterir; farklı marka veya tür (organik, gezen tavuk, laktozsuz vb.) bu karşılaştırmaya dahil edilmez. "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
 - Ölçü yazılan aramalarda (ör. `süt 1 l`) yalnızca aynı boydaki ürünler karşılaştırılır; marka yazıldıysa o markada kalınır.
 - Sayfa yalnızca kişisel kullanım için, sunucu tarafı yoktur.
 

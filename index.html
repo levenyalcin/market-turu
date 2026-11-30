@@ -78,6 +78,7 @@
   .summary .k { color: var(--muted); font-size: 12px; }
   .summary .v { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .summary .v.small { font-size: 15px; }
+  .summary .box-note { color: var(--muted); font-size: 11px; line-height: 1.35; margin-top: 4px; }
   h2 { font-size: 18px; margin: 22px 0 8px; letter-spacing: -.01em; }
   .market { border-top: 1px solid var(--line); padding: 12px 0; }
   .market:first-child { border-top: 0; }
@@ -133,6 +134,7 @@
   }
   .diff { color: var(--accent); font-size: 11px; display: block; font-weight: 400; }
   .spread { color: var(--warn); font-size: 12px; padding: 6px 10px 2px; border-top: 1px dashed var(--line); }
+  .sole { color: var(--muted); font-size: 11px; padding: 6px 0 2px; border-top: 1px dashed var(--line); }
   .over { color: var(--warn); font-weight: 600; }
   .ok { color: var(--accent); font-weight: 600; }
   .options { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
@@ -208,7 +210,7 @@
   <p class="footer">
     Fiyatlar günlük olarak güncellenir; raf fiyatı farklı olabilir.
     İlk çalıştırmada konum izni sorulabilir; konum yalnızca fiyat sorgusu ve mesafe hesabı için kullanılır.
-    Tasarruf, her ürünün en pahalı market fiyatına göre hesaplanır.
+    Tasarruf, her ürünün aynı ürün olarak şubeler arasındaki en pahalı fiyatına göre hesaplanır; farklı marka/tür karşılaştırması değildir.
     Bu sayfa kişisel kullanım içindir.
   </p>
 </div>
@@ -283,6 +285,10 @@ function variantTags(title) {
   if (t.includes("organik")) tags.push("organik");
   if (t.includes("protein")) tags.push("proteinli");
   if (t.includes("barista")) tags.push("barista");
+  if (t.includes("gezen tavuk")) tags.push("gezen tavuk");
+  if (t.includes("omega")) tags.push("omega-3");
+  if (t.includes("glutensiz")) tags.push("glutensiz");
+  if (/\bbio\b/.test(t)) tags.push("bio");
   const m = t.match(/%\s*(\d+(?:[.,]\d+)?)/);
   if (m) tags.push("%" + m[1].replace(".", ","));
   return [...new Set(tags)].slice(0, 3);
@@ -560,6 +566,7 @@ function compute(results, distById) {
       spread: worst.price - best.price,
       lineTotal: best.price * qty,
       worstTotal: worst.price * qty,
+      lineSave: (worst.price - best.price) * qty,
     });
   });
 
@@ -618,12 +625,26 @@ function render(results, distById, located) {
   const bestFull = full.length ? full[0] : null;
   const storeCount = groupList.length;
 
+  const savers = chosen
+    .filter((r) => r.lineSave > 0.005)
+    .sort((a, b) => b.lineSave - a.lineSave);
+  let saveBreak = "";
+  if (savers.length) {
+    const shown = savers.slice(0, 3).map((r) => `${r.query} ${tl(r.lineSave)}`).join(" · ");
+    const extra = savers.length > 3 ? ` · +${savers.length - 3} ürün` : "";
+    const same = chosen.length - savers.length;
+    const rest = same > 0 ? ` · ${same} üründe şube farkı yok` : "";
+    saveBreak = `<div class="box-note">${esc(shown + extra + rest)}</div>`;
+  } else if (chosen.length) {
+    saveBreak = `<div class="box-note">Ürünler bu şubelerde tek fiyatta</div>`;
+  }
+
   let h = `<section class="card">
     <div class="summary">
       <div class="box"><div class="k">Tur toplamı</div><div class="v">${tl(grandTotal)}</div></div>
       <div class="box"><div class="k">Dağılım</div><div class="v small">${chosen.length} ürün · ${storeCount} şube</div></div>
       <div class="box"><div class="k">Tek markette en iyi</div><div class="v small">${bestFull ? `${esc(bestFull.market)} · ${esc(bestFull.branch)} · ${tl(bestFull.total)}` : "tamamı tek markette yok"}</div></div>
-      <div class="box"><div class="k">En pahalı seçime göre</div><div class="v small">${savings > 0.005 ? `${tl(savings)} tasarruf` : "fark yok"}</div></div>
+      <div class="box"><div class="k">Aynı üründe şube farkı</div><div class="v small">${savings > 0.005 ? `${tl(savings)} tasarruf` : "fark yok"}</div>${saveBreak}</div>
     </div>
     <div class="note">${esc(stamp)} · fiyatlar günlük; rafta farklı olabilir. · ${located ? "Mesafeler bulunduğun konuma göre." : "Mesafeler yaklaşık (konum alınamadı)."}</div>
   </section>`;
@@ -649,7 +670,7 @@ function render(results, distById, located) {
   h += `<div class="market"><div class="market-head"><b>Tur toplamı</b><span class="sum">${tl(grandTotal)}</span></div></div></section>`;
 
   h += `<h2>Ürün ürün</h2><section class="card">
-    <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilir, <b>− / +</b> ile adet ayarlayabilirsin.</p>`;
+    <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilir, <b>− / +</b> ile adet ayarlayabilirsin. Tasarruf, seçili ürünün şubeler arasındaki en pahalı fiyatına göre hesaplanır; farklı marka veya tür (organik, gezen tavuk vb.) karşılaştırmaya dahil değildir.</p>`;
   for (const r of chosen) {
     const many = r.qty > 1;
     const optionCount = r.options && r.options.length > 1 ? ` · ${r.options.length} seçenek` : "";
@@ -674,8 +695,12 @@ function render(results, distById, located) {
     }
     if (r.spread > 0.005) {
       const spreadTotal = r.worstTotal - r.lineTotal;
-      const qtyPart = many ? ` · ${r.qty} adet: ${tl(spreadTotal)} fark` : "";
-      h += `<div class="spread">En pahalı seçenek: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} fark${qtyPart}</div>`;
+      const qtyPart = many ? ` · ${r.qty} adet: ${tl(spreadTotal)} tasarruf` : "";
+      h += `<div class="spread">Aynı ürün en pahalı şubede: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} tasarruf${qtyPart}</div>`;
+    } else if (r.offers.length > 1) {
+      h += `<div class="sole">Şubelerde aynı fiyat; şube farkı yok.</div>`;
+    } else {
+      h += `<div class="sole">Bu ürün 6 şubede yalnızca bu markette listeleniyor; karşılaştırılacak şube farkı yok.</div>`;
     }
     if (r.options && r.options.length > 1) {
       h += `<div class="options"><div class="options-head">Seçenekler <span class="options-sub">fiyata göre</span></div>`;
