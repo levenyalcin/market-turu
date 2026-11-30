@@ -19,6 +19,7 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 - Fiyatlar günlük güncellenir; raf fiyatı farklı olabilir.
 - TÜBİTAK verisi şube bazında eksik olabilir; bazı ürünler tek markette görünebilir.
 - Mesafeler, izin verirsen bulunduğun konuma göre hesaplanır; izin yoksa yaklaşık gösterilir.
+- "En pahalı seçime göre" kutusu, her ürünü en iyi fiyatından almanın en pahalı seçeneğe göre farkını gösterir; "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
 - Sayfa yalnızca kişisel kullanım için, sunucu tarafı yoktur.
 
 ## Yerelde çalıştırma
