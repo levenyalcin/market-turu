@@ -84,6 +84,7 @@
   .market-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .market-head b { font-size: 17px; }
   .market-head .dist { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .branch { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 5px; }
   .market-head .sum { font-weight: 700; font-variant-numeric: tabular-nums; }
   .item { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0 0; font-size: 14px; }
   .item .name { color: var(--text); }
@@ -140,7 +141,7 @@
 <div class="wrap">
   <header>
     <h1>Market Turu</h1>
-    <p>Evine en yakın şubelerde fiyat karşılaştırması · veri: marketfiyati.org.tr</p>
+    <p>Yakın market şubelerinde fiyat karşılaştırması · veri: marketfiyati.org.tr</p>
     <div class="chips" id="chips"></div>
   </header>
 
@@ -167,24 +168,24 @@
 
   <p class="footer">
     Fiyatlar günlük olarak güncellenir; raf fiyatı farklı olabilir.
-    Şubeler sabit kodludur. Bu sayfa kişisel kullanım içindir.
+    İlk çalıştırmada konum izni sorulabilir; konum yalnızca fiyat sorgusu ve mesafe hesabı için kullanılır.
+    Bu sayfa kişisel kullanım içindir.
   </p>
 </div>
 <div class="toast" id="toast"></div>
 
 <script>
-const HOME = { lat: 40.99, lon: 29.12 };
+// Konum izni verilmezse mesafeler bu yaklaşık noktaya göre hesaplanır.
+const HOME = { lat: 40.992, lon: 29.12 };
 const DEPOTS = [
-  { id: "sok-1695",       market: "Şok",        branch: "Ataşehir Ata Çarşı", distance: 162 },
-  { id: "bim-7342",       market: "BİM",        branch: "Bulvar Ataşehir",    distance: 234 },
-  { id: "a101-C644",      market: "A101",       branch: "Sedef Ataşehir",     distance: 262 },
-  { id: "migros-1096",    market: "Migros",     branch: "Ataşehir MMM",       distance: 269 },
-  { id: "carrefour-1057", market: "CarrefourSA", branch: "Metropol Hip",      distance: 320 },
+  { id: "sok-1695",       market: "Şok",         branch: "Ata Çarşı",      lat: 40.992744, lon: 29.125290 },
+  { id: "bim-7342",       market: "BİM",         branch: "Bulvar Ataşehir", lat: 40.992300, lon: 29.120642 },
+  { id: "a101-C644",      market: "A101",        branch: "Sedef Ataşehir", lat: 40.992332, lon: 29.120296 },
+  { id: "migros-1096",    market: "Migros",      branch: "Ataşehir MMM",   lat: 40.991962, lon: 29.126373 },
+  { id: "carrefour-1057", market: "CarrefourSA", branch: "Metropol Hip",   lat: 40.994923, lon: 29.120820 },
+  { id: "migros-5985",    market: "Migros",      branch: "Andromeda Gold", lat: 40.991540, lon: 29.117516 },
 ];
-const MARKET_NAMES = {
-  sok: "Şok", bim: "BİM", a101: "A101",
-  migros: "Migros", carrefour: "CarrefourSA", tarim_kredi: "Tarım Kredi",
-};
+const DEPOT_BY_ID = Object.fromEntries(DEPOTS.map((d) => [d.id, d]));
 const API = "https://api.marketfiyati.org.tr";
 const RADIUS_KM = 1.5;
 const STORAGE_KEY = "market-turu-list";
@@ -205,6 +206,49 @@ function esc(s) {
 }
 function tl(n) {
   return Number(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺";
+}
+function metersBetween(a, b) {
+  const R = 6371000;
+  const rad = (x) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.round((2 * R * Math.asin(Math.sqrt(s))) / 5) * 5;
+}
+function distancesFrom(ref) {
+  const out = {};
+  for (const d of DEPOTS) out[d.id] = metersBetween(ref, d);
+  return out;
+}
+function renderChips(distById) {
+  $("#chips").innerHTML = DEPOTS.map((d) => {
+    const dist = distById ? ` · ${distById[d.id]} m` : "";
+    return `<span class="chip">${esc(d.market)} · ${esc(d.branch)}${dist}</span>`;
+  }).join("");
+}
+function getPosition(timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs + 500);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        clearTimeout(timer);
+        finish({ lat: p.coords.latitude, lon: p.coords.longitude });
+      },
+      () => {
+        clearTimeout(timer);
+        finish(null);
+      },
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 600000 }
+    );
+  });
 }
 function toast(msg) {
   const t = $("#toast");
@@ -253,25 +297,25 @@ async function api(path, body) {
   return await res.json();
 }
 
-async function lookup(line) {
+async function lookup(line, ref) {
   const pin = line.match(/^([A-Za-z0-9]{3,10})\s*[|:]\s*(.+)$/);
   let json;
   if (pin && !/^\d+$/.test(pin[1])) {
     json = await api("/api/v2/searchByIdentity", {
       identity: pin[1], identityType: "ID",
-      latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
+      latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
       depots: DEPOTS.map((d) => d.id),
     });
   } else if (/^\d{8,14}$/.test(line)) {
     json = await api("/api/v2/searchByIdentity", {
       identity: line, identityType: "BARCODE",
-      latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
+      latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
       depots: DEPOTS.map((d) => d.id),
     });
   } else {
     json = await api("/api/v2/search", {
       keywords: line, pages: 0, size: 5,
-      latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
+      latitude: ref.lat, longitude: ref.lon, distance: RADIUS_KM,
       depots: DEPOTS.map((d) => d.id),
     });
   }
@@ -280,16 +324,21 @@ async function lookup(line) {
   if (!product) return { query: line, found: false };
 
   const offers = (product.productDepotInfoList || [])
-    .filter((o) => o.marketAdi !== "tarim_kredi")
-    .map((o) => ({
-      market: MARKET_NAMES[o.marketAdi] || o.marketAdi,
-      branch: o.depotName,
-      price: Number(o.price),
-      unit: o.unitPrice || "",
-      discount: !!o.discount,
-      normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
-      time: o.indexTime || "",
-    }))
+    .map((o) => {
+      const depot = DEPOT_BY_ID[o.depotId];
+      if (!depot) return null;
+      return {
+        depotId: o.depotId,
+        market: depot.market,
+        branch: depot.branch,
+        price: Number(o.price),
+        unit: o.unitPrice || "",
+        discount: !!o.discount,
+        normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
+        time: o.indexTime || "",
+      };
+    })
+    .filter(Boolean)
     .sort((a, b) => a.price - b.price);
 
   return { query: line, found: true, title: product.title, id: product.id, offers };
@@ -311,7 +360,8 @@ async function mapLimit(items, limit, fn, onProgress) {
   return out;
 }
 
-function compute(results) {
+function compute(results, distById) {
+  const dist = distById || distancesFrom(HOME);
   const chosen = [];
   for (const r of results) {
     if (!r.found || !r.offers.length) continue;
@@ -322,9 +372,19 @@ function compute(results) {
 
   const groups = new Map();
   for (const r of chosen) {
-    const m = r.best.market;
-    if (!groups.has(m)) groups.set(m, { market: m, items: [], total: 0 });
-    const g = groups.get(m);
+    const key = r.best.depotId;
+    if (!groups.has(key)) {
+      const d = DEPOT_BY_ID[key];
+      groups.set(key, {
+        depotId: key,
+        market: d ? d.market : r.best.market,
+        branch: d ? d.branch : r.best.branch,
+        dist: dist[key] ?? null,
+        items: [],
+        total: 0,
+      });
+    }
+    const g = groups.get(key);
     g.items.push(r);
     g.total += r.best.price;
   }
@@ -334,22 +394,24 @@ function compute(results) {
   const single = DEPOTS.map((d) => {
     const rows = results
       .filter((r) => r.found)
-      .map((r) => ({ r, o: r.offers.find((o) => o.market === d.market) }))
+      .map((r) => ({ r, o: r.offers.find((o) => o.depotId === d.id) }))
       .filter((x) => x.o);
     return {
+      depotId: d.id,
       market: d.market,
-      distance: d.distance,
+      branch: d.branch,
+      dist: dist[d.id],
       count: rows.length,
       total: rows.reduce((s, x) => s + x.o.price, 0),
     };
-  }).sort((a, b) => (b.count - a.count) || (a.total - b.total));
+  }).sort((a, b) => (b.count - a.count) || (a.dist - b.dist));
 
   const full = single.filter((s) => s.count === chosen.length && chosen.length > 0);
   return { chosen, groupList, grandTotal, single, full, missing: results.filter((r) => !r.found || !r.offers.length) };
 }
 
-function render(results) {
-  const { chosen, groupList, grandTotal, single, full, missing } = compute(results);
+function render(results, distById, located) {
+  const { chosen, groupList, grandTotal, single, full, missing } = compute(results, distById);
   const stamp = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
   const bestFull = full.length ? full[0] : null;
   const storeCount = groupList.length;
@@ -357,11 +419,11 @@ function render(results) {
   let h = `<section class="card">
     <div class="summary">
       <div class="box"><div class="k">Tur toplamı</div><div class="v">${tl(grandTotal)}</div></div>
-      <div class="box"><div class="k">Dağılım</div><div class="v small">${chosen.length} ürün · ${storeCount} market</div></div>
-      <div class="box"><div class="k">Tek markette en iyi</div><div class="v small">${bestFull ? `${esc(bestFull.market)} · ${tl(bestFull.total)}` : "tamamı tek markette yok"}</div></div>
+      <div class="box"><div class="k">Dağılım</div><div class="v small">${chosen.length} ürün · ${storeCount} şube</div></div>
+      <div class="box"><div class="k">Tek markette en iyi</div><div class="v small">${bestFull ? `${esc(bestFull.market)} · ${esc(bestFull.branch)} · ${tl(bestFull.total)}` : "tamamı tek markette yok"}</div></div>
       <div class="box"><div class="k">Fark</div><div class="v small">${bestFull ? (bestFull.total - grandTotal >= 0 ? `${tl(bestFull.total - grandTotal)} tasarruf` : `${tl(grandTotal - bestFull.total)} fazla`) : "—"}</div></div>
     </div>
-    <div class="note">${esc(stamp)} · fiyatlar günlük; rafta farklı olabilir.</div>
+    <div class="note">${esc(stamp)} · fiyatlar günlük; rafta farklı olabilir. · ${located ? "Mesafeler bulunduğun konuma göre." : "Mesafeler yaklaşık (konum alınamadı)."}</div>
   </section>`;
 
   if (!chosen.length) {
@@ -372,9 +434,8 @@ function render(results) {
 
   h += `<h2>Market market</h2><section class="card">`;
   for (const g of groupList) {
-    const d = DEPOTS.find((x) => x.market === g.market);
     h += `<div class="market">
-      <div class="market-head"><b>${esc(g.market)}${d ? `<span class="dist">${d.distance} m</span>` : ""}</b>
+      <div class="market-head"><b>${esc(g.market)}<span class="branch">${esc(g.branch)}</span>${g.dist != null ? `<span class="dist">${g.dist} m</span>` : ""}</b>
       <span class="sum">${tl(g.total)}</span></div>`;
     for (const r of g.items) {
       h += `<div class="item"><span class="name">${esc(r.query)}<span class="sub">${esc(r.title)}</span></span>
@@ -407,7 +468,7 @@ function render(results) {
     <tr><th>Market</th><th class="num">Ürün</th><th class="num">Toplam</th></tr>`;
   for (const s of single) {
     const good = s.count === chosen.length && chosen.length > 0;
-    h += `<tr class="${good ? "good" : ""}"><td>${esc(s.market)} <span class="note">${s.distance} m</span></td>
+    h += `<tr class="${good ? "good" : ""}"><td>${esc(s.market)} <span class="branch">${esc(s.branch)}</span> <span class="note">${s.dist} m</span></td>
       <td class="num">${s.count}/${results.length}</td><td class="num">${s.count ? tl(s.total) : "—"}</td></tr>`;
   }
   h += `</table><p class="note">Toplam, o markette fiyatı bulunan ürünler içindir; eksik ürünler dahil değil.</p></section>`;
@@ -424,13 +485,13 @@ function render(results) {
   return h;
 }
 
-function plainText(results) {
-  const { chosen, groupList, grandTotal } = compute(results);
+function plainText(results, distById) {
+  const { chosen, groupList, grandTotal } = compute(results, distById);
   const lines = [];
   lines.push("Market Turu · " + new Date().toLocaleString("tr-TR"));
   for (const g of groupList) {
     lines.push("");
-    lines.push(`${g.market} — ${tl(g.total)}`);
+    lines.push(`${g.market} · ${g.branch} — ${tl(g.total)}`);
     for (const r of g.items) lines.push(`  ${r.query} — ${tl(r.best.price)}`);
   }
   lines.push("");
@@ -450,13 +511,19 @@ async function run() {
   clearBtn.disabled = true;
   statusEl.hidden = false;
   resultsEl.innerHTML = "";
-  statusText.textContent = `0 / ${lines.length} ürün sorgulanıyor…`;
+  statusText.textContent = "Konum alınıyor…";
   barEl.style.width = "0%";
 
   try {
+    const pos = await getPosition();
+    const ref = pos || HOME;
+    const distById = distancesFrom(ref);
+    renderChips(distById);
+    statusText.textContent = `0 / ${lines.length} ürün sorgulanıyor…`;
+
     const results = await mapLimit(lines, 4, async (line) => {
       try {
-        return await lookup(line);
+        return await lookup(line, ref);
       } catch (e) {
         return { query: line, found: false, error: String(e) };
       }
@@ -466,12 +533,12 @@ async function run() {
     });
 
     statusEl.hidden = true;
-    render(results);
+    render(results, distById, !!pos);
     const copyBtn = document.createElement("button");
     copyBtn.textContent = "Özeti kopyala";
     copyBtn.style.marginTop = "14px";
     copyBtn.onclick = async () => {
-      const ok = await copyText(plainText(results));
+      const ok = await copyText(plainText(results, distById));
       toast(ok ? "Kopyalandı" : "Kopyalanamadı");
     };
     resultsEl.appendChild(copyBtn);
@@ -485,9 +552,7 @@ async function run() {
 }
 
 function init() {
-  $("#chips").innerHTML = DEPOTS
-    .map((d) => `<span class="chip">${esc(d.market)} · ${d.distance} m</span>`)
-    .join("");
+  renderChips(null);
 
   const saved = localStorage.getItem(STORAGE_KEY);
   listEl.value = saved || "Pınar Süt 1 L\nYumurta 30 Adet\nMandalina 1 Kg";
