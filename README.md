@@ -22,11 +22,7 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 
 ## Yerelde çalıştırma
 
-`index.html` tek başına yeterlidir; çift tıklayıp açabilirsin. Alternatif olarak depodaki `server.js` ile:
-
-```bash
-node server.js
-```
+`index.html` tek başına yeterlidir; çift tıklayıp açabilirsin.
 
 ## Kaynak
 
