@@ -117,6 +117,9 @@
     border-radius: 6px; padding: 1px 6px; font-size: 11px; margin-left: 5px; vertical-align: 1px;
   }
   .diff { color: var(--accent); font-size: 11px; display: block; font-weight: 400; }
+  .spread { color: var(--warn); font-size: 12px; padding: 6px 10px 2px; border-top: 1px dashed var(--line); }
+  .over { color: var(--warn); font-weight: 600; }
+  .ok { color: var(--accent); font-weight: 600; }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
   .missing { color: var(--warn); }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -366,8 +369,9 @@ function compute(results, distById) {
   for (const r of results) {
     if (!r.found || !r.offers.length) continue;
     const best = r.offers[0];
+    const worst = r.offers[r.offers.length - 1];
     const avg = r.offers.reduce((s, o) => s + o.price, 0) / r.offers.length;
-    chosen.push({ ...r, best, avg });
+    chosen.push({ ...r, best, worst, avg, spread: worst.price - best.price });
   }
 
   const groups = new Map();
@@ -390,28 +394,37 @@ function compute(results, distById) {
   }
   const groupList = [...groups.values()].sort((a, b) => b.total - a.total);
   const grandTotal = chosen.reduce((s, r) => s + r.best.price, 0);
+  const maxTotal = chosen.reduce((s, r) => s + r.worst.price, 0);
+  const savings = maxTotal - grandTotal;
 
   const single = DEPOTS.map((d) => {
     const rows = results
       .filter((r) => r.found)
       .map((r) => ({ r, o: r.offers.find((o) => o.depotId === d.id) }))
       .filter((x) => x.o);
+    const optimal = rows.reduce((s, x) => s + x.r.offers[0].price, 0);
+    const total = rows.reduce((s, x) => s + x.o.price, 0);
     return {
       depotId: d.id,
       market: d.market,
       branch: d.branch,
       dist: dist[d.id],
       count: rows.length,
-      total: rows.reduce((s, x) => s + x.o.price, 0),
+      total,
+      optimal,
+      overpay: rows.length ? total - optimal : null,
     };
   }).sort((a, b) => (b.count - a.count) || (a.dist - b.dist));
 
   const full = single.filter((s) => s.count === chosen.length && chosen.length > 0);
-  return { chosen, groupList, grandTotal, single, full, missing: results.filter((r) => !r.found || !r.offers.length) };
+  return {
+    chosen, groupList, grandTotal, maxTotal, savings, single, full,
+    missing: results.filter((r) => !r.found || !r.offers.length),
+  };
 }
 
 function render(results, distById, located) {
-  const { chosen, groupList, grandTotal, single, full, missing } = compute(results, distById);
+  const { chosen, groupList, grandTotal, savings, single, full, missing } = compute(results, distById);
   const stamp = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
   const bestFull = full.length ? full[0] : null;
   const storeCount = groupList.length;
@@ -421,7 +434,7 @@ function render(results, distById, located) {
       <div class="box"><div class="k">Tur toplamı</div><div class="v">${tl(grandTotal)}</div></div>
       <div class="box"><div class="k">Dağılım</div><div class="v small">${chosen.length} ürün · ${storeCount} şube</div></div>
       <div class="box"><div class="k">Tek markette en iyi</div><div class="v small">${bestFull ? `${esc(bestFull.market)} · ${esc(bestFull.branch)} · ${tl(bestFull.total)}` : "tamamı tek markette yok"}</div></div>
-      <div class="box"><div class="k">Fark</div><div class="v small">${bestFull ? (bestFull.total - grandTotal >= 0 ? `${tl(bestFull.total - grandTotal)} tasarruf` : `${tl(grandTotal - bestFull.total)} fazla`) : "—"}</div></div>
+      <div class="box"><div class="k">En pahalı seçime göre</div><div class="v small">${savings > 0.005 ? `${tl(savings)} tasarruf` : "fark yok"}</div></div>
     </div>
     <div class="note">${esc(stamp)} · fiyatlar günlük; rafta farklı olabilir. · ${located ? "Mesafeler bulunduğun konuma göre." : "Mesafeler yaklaşık (konum alınamadı)."}</div>
   </section>`;
@@ -460,18 +473,28 @@ function render(results, distById, located) {
         ${isBest && d > 0.005 ? `<span class="diff">ort. ${tl(d)} altında</span>` : ""}</span>
       </div>`;
     }
+    if (r.spread > 0.005) {
+      h += `<div class="spread">En pahalı seçenek: ${tl(r.worst.price)} · ${esc(r.worst.market)} ${esc(r.worst.branch)} · ${tl(r.spread)} fark</div>`;
+    }
     h += `</div></details>`;
   }
   h += `</section>`;
 
   h += `<h2>Tek markette alsam?</h2><section class="card"><table>
-    <tr><th>Market</th><th class="num">Ürün</th><th class="num">Toplam</th></tr>`;
+    <tr><th>Market</th><th class="num">Ürün</th><th class="num">Toplam</th><th class="num">Fark</th></tr>`;
   for (const s of single) {
     const good = s.count === chosen.length && chosen.length > 0;
+    let overCell = "—";
+    if (s.count > 0) {
+      overCell = s.overpay > 0.005
+        ? `<span class="over">+${tl(s.overpay)}</span>`
+        : `<span class="ok">en iyi</span>`;
+    }
     h += `<tr class="${good ? "good" : ""}"><td>${esc(s.market)} <span class="branch">${esc(s.branch)}</span> <span class="note">${s.dist} m</span></td>
-      <td class="num">${s.count}/${results.length}</td><td class="num">${s.count ? tl(s.total) : "—"}</td></tr>`;
+      <td class="num">${s.count}/${results.length}</td><td class="num">${s.count ? tl(s.total) : "—"}</td>
+      <td class="num">${overCell}</td></tr>`;
   }
-  h += `</table><p class="note">Toplam, o markette fiyatı bulunan ürünler içindir; eksik ürünler dahil değil.</p></section>`;
+  h += `</table><p class="note">Toplam, o markette fiyatı bulunan ürünler içindir; eksik ürünler dahil değil. Fark: aynı ürünleri en iyi fiyatlarla alsan bu şubeye göre ne kadar az öderdin.</p></section>`;
 
   if (missing.length) {
     h += `<h2>Bulunamayanlar</h2><section class="card">`;
@@ -486,7 +509,7 @@ function render(results, distById, located) {
 }
 
 function plainText(results, distById) {
-  const { chosen, groupList, grandTotal } = compute(results, distById);
+  const { chosen, groupList, grandTotal, savings } = compute(results, distById);
   const lines = [];
   lines.push("Market Turu · " + new Date().toLocaleString("tr-TR"));
   for (const g of groupList) {
@@ -496,6 +519,7 @@ function plainText(results, distById) {
   }
   lines.push("");
   lines.push(`Tur toplamı: ${tl(grandTotal)}`);
+  if (savings > 0.005) lines.push(`En pahalı seçime göre tasarruf: ${tl(savings)}`);
   return lines.join("\n");
 }
 
