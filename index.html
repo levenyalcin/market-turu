@@ -195,6 +195,7 @@
   .search-item .si-title { min-width: 0; }
   .search-item .si-sub { color: var(--muted); font-size: 12px; display: block; }
   .search-item .si-price { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .search-item .si-unit { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
   .search-empty { color: var(--muted); font-size: 13px; padding: 10px 12px; }
   .missing-markets { color: var(--muted); font-size: 11px; padding: 4px 0 2px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -995,14 +996,26 @@ function init() {
               market: depot.market, branch: depot.branch,
               price: Number(o.price), discount: !!o.discount,
               normal: o.discountlessPrice ? Number(o.discountlessPrice) : null,
+              unit: o.unitPrice || "",
             };
           })
-          .filter(Boolean)
-          .sort((a, b) => a.price - b.price);
+          .filter(Boolean);
         if (!offers.length) continue;
-        items.push({ title: p.title, brand: p.brand || "", best: offers[0], count: offers.length });
-        if (items.length >= 8) break;
+        const infos = offers.map((o) => unitInfo(o));
+        const sameUnit = infos.every(Boolean) && new Set(infos.map((i) => i.unit)).size === 1;
+        const sortedOffers = sameUnit
+           ? offers.slice().sort((a, b) => unitInfo(a).value - unitInfo(b).value)
+           : offers.slice().sort((a, b) => a.price - b.price);
+        items.push({ title: p.title, brand: p.brand || "", best: sortedOffers[0], count: offers.length });
+        if (items.length >= 12) break;
       }
+      items.sort((a, b) => {
+        const ia = unitInfo(a.best);
+        const ib = unitInfo(b.best);
+        if (ia && ib && ia.unit === ib.unit) return ia.value - ib.value;
+        return a.best.price - b.best.price;
+      });
+      items.splice(8);
       if (!items.length) {
         searchResults.innerHTML = `<div class="search-empty">Sonuç bulunamadı.</div>`;
         searchResults.hidden = false;
@@ -1016,7 +1029,7 @@ function init() {
             : "";
           return `<div class="search-item" data-idx="${i}">
             <span class="si-title">${esc(it.title)}${badge}<span class="si-sub">${esc(it.best.market)} · ${esc(it.best.branch)} · ${it.count} şube</span></span>
-            <span class="si-price">${tl(it.best.price)}</span>
+            <span class="si-price">${tl(it.best.price)}${it.best.unit ? `<span class="si-unit">${esc(it.best.unit)}</span>` : ""}</span>
           </div>`;
         })
         .join("");
