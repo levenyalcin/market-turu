@@ -135,6 +135,24 @@
   .diff { color: var(--accent); font-size: 11px; display: block; font-weight: 400; }
   .spread { color: var(--warn); font-size: 12px; padding: 6px 10px 2px; border-top: 1px dashed var(--line); }
   .sole { color: var(--muted); font-size: 11px; padding: 6px 0 2px; border-top: 1px dashed var(--line); }
+  .disc-count { color: var(--muted); font-weight: 400; font-size: 14px; }
+  .disc-sort { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
+  .disc-btn {
+    font-size: 11px; padding: 3px 8px; border-radius: 7px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); font-weight: 500;
+  }
+  .disc-btn.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+  .disc-item {
+    display: flex; justify-content: space-between; gap: 10px; padding: 8px 0;
+    border-top: 1px dashed var(--line); font-size: 14px;
+  }
+  .disc-item:first-of-type { border-top: 0; }
+  .disc-left { min-width: 0; }
+  .disc-name { color: var(--text); font-weight: 500; }
+  .disc-name .sub { color: var(--muted); font-size: 12px; display: block; }
+  .disc-market { color: var(--muted); font-size: 12px; display: block; }
+  .disc-right { text-align: right; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .disc-price { font-variant-numeric: tabular-nums; font-weight: 600; }
   .over { color: var(--warn); font-weight: 600; }
   .ok { color: var(--accent); font-weight: 600; }
   .options { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
@@ -212,6 +230,7 @@
     Fiyatlar günlük olarak güncellenir; raf fiyatı farklı olabilir.
     İlk çalıştırmada konum izni sorulabilir; konum yalnızca fiyat sorgusu ve mesafe hesabı için kullanılır.
     Tasarruf, her ürünün aynı ürün olarak şubeler arasındaki en pahalı fiyatına göre hesaplanır; farklı marka/tür karşılaştırması değildir.
+    İndirimli ürünler bölümü, seçili ürünlerin şubelerde indirimde olan kayıtlarını gösterir.
     Bu sayfa kişisel kullanım içindir.
   </p>
 </div>
@@ -242,6 +261,7 @@ const statusText = $("#statusText");
 const barEl = $("#bar");
 const resultsEl = $("#results");
 let lastState = null;
+let discountSort = 'pct';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({
@@ -614,14 +634,28 @@ function compute(results, distById) {
   }).sort((a, b) => (b.count - a.count) || (a.dist - b.dist));
 
   const full = single.filter((s) => s.count === chosen.length && chosen.length > 0);
+  const discounts = [];
+  for (const r of chosen) {
+    for (const o of r.offers) {
+      if (!o.discount) continue;
+      const amt = o.normal ? o.normal - o.price : null;
+      const pct = o.normal && o.normal > 0 ? (amt / o.normal) * 100 : null;
+      discounts.push({
+        query: r.query, title: r.title, qty: r.qty,
+        market: o.market, branch: o.branch, price: o.price, normal: o.normal,
+        amt, pct, depotId: o.depotId,
+      });
+    }
+  }
   return {
     chosen, groupList, grandTotal, maxTotal, savings, single, full,
     missing: results.filter((r) => !r.found || !r.offers.length),
+    discounts,
   };
 }
 
 function render(results, distById, located) {
-  const { chosen, groupList, grandTotal, savings, single, full, missing } = compute(results, distById);
+  const { chosen, groupList, grandTotal, savings, single, full, missing, discounts } = compute(results, distById);
   const stamp = new Date().toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
   const bestFull = full.length ? full[0] : null;
   const storeCount = groupList.length;
@@ -670,6 +704,30 @@ function render(results, distById, located) {
   }
   h += `<div class="market"><div class="market-head"><b>Tur toplamı</b><span class="sum">${tl(grandTotal)}</span></div></div></section>`;
 
+  const sortedDisc = discounts.slice().sort((a, b) => {
+    if (discountSort === "amt") return (b.amt || 0) - (a.amt || 0);
+    if (discountSort === "price") return a.price - b.price;
+    return (b.pct || 0) - (a.pct || 0);
+  });
+  if (sortedDisc.length) {
+    const sortBtn = (mode, label) =>
+      `<button type="button" class="disc-btn ${discountSort === mode ? "active" : ""}" onclick="setDiscountSort('${mode}')">${label}</button>`;
+    h += `<h2>İndirimli ürünler <span class="disc-count">${sortedDisc.length}</span></h2><section class="card">
+      <div class="disc-sort">Sırala: ${sortBtn("pct", "indirim %")} ${sortBtn("amt", "tutar")} ${sortBtn("price", "fiyat")}</div>`;
+    for (const d of sortedDisc) {
+      const pct = d.pct != null ? ` %${Math.round(d.pct)}` : "";
+      const old = d.normal ? `<span class="old">${tl(d.normal)}</span>` : "";
+      const qtyNote = d.qty > 1 ? ` · ${d.qty} adet` : "";
+      h += `<div class="disc-item">
+        <span class="disc-left"><span class="disc-name">${esc(d.query)}${qtyNote}<span class="sub">${esc(d.title)}</span></span>
+        <span class="disc-market">${esc(d.market)} · ${esc(d.branch)}</span></span>
+        <span class="disc-right"><span class="disc-price">${tl(d.price)}${old}</span>
+        <span class="badge">${pct ? "indirim" + pct : "indirim"}</span></span>
+      </div>`;
+    }
+    h += `</section>`;
+  }
+
   h += `<h2>Ürün ürün</h2><section class="card">
     <p class="note">Aynı aramaya uyan ürünler en uygun fiyatlısı üstte olacak şekilde listelenir. Ürüne dokunup yarım yağlı, laktozsuz gibi başka bir seçeneği "Seç" ile değiştirebilir, <b>− / +</b> ile adet ayarlayabilirsin. Tasarruf, seçili ürünün şubeler arasındaki en pahalı fiyatına göre hesaplanır; farklı marka veya tür (organik, gezen tavuk vb.) karşılaştırmaya dahil değildir.</p>`;
   for (const r of chosen) {
@@ -688,7 +746,7 @@ function render(results, distById, located) {
       const isBest = o === r.best;
       const d = r.avg - o.price;
       h += `<div class="offer ${isBest ? "best" : ""}">
-        <span class="left"><span class="m">${esc(o.market)}${o.discount ? '<span class="badge">indirim</span>' : ""}</span>
+        <span class="left"><span class="m">${esc(o.market)}${o.discount ? `<span class="badge">indirim${o.normal ? " %" + Math.round((o.normal - o.price) / o.normal * 100) : ""}</span>` : ""}</span>
         <span class="b">${esc(o.branch)}${o.unit ? " · " + esc(o.unit) : ""}</span></span>
         <span class="right"><span class="p">${tl(o.price)}${o.normal ? `<span class="old">${tl(o.normal)}</span>` : ""}</span>
         ${isBest && d > 0.005 ? `<span class="diff">ort. ${tl(d)} altında</span>` : ""}</span>
@@ -718,7 +776,7 @@ function render(results, distById, located) {
         h += `<div class="option ${selected ? "selected" : ""}">
           <span class="opt-name">${esc(o.title)}${tags}
             <span class="opt-sub">${esc(p.market)} · ${esc(p.branch)}${p.unit ? " · " + esc(p.unit) : ""}</span></span>
-          <span class="opt-right"><span class="opt-price">${tl(p.price)}</span>${selected
+          <span class="opt-right"><span class="opt-price">${tl(p.price)}</span>${p.discount ? `<span class="badge">indirim${p.normal ? " %" + Math.round((p.normal - p.price) / p.normal * 100) : ""}</span>` : ""}${selected
             ? `<span class="opt-selected">seçili</span>`
             : `<button type="button" class="use" onclick="useOption(${r.srcIndex}, ${oi})">Seç</button>`}</span>
         </div>`;
@@ -803,6 +861,11 @@ function setQty(srcIndex, delta) {
     return { ...r, qty: clampQty(clampQty(r.qty) + delta) };
   });
   lastState = { ...lastState, results };
+  paint();
+}
+
+function setDiscountSort(mode) {
+  discountSort = mode;
   paint();
 }
 
