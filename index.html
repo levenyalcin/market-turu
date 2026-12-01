@@ -312,6 +312,10 @@ function tl(n) {
 function trLower(s) {
   return String(s == null ? "" : s).replace(/İ/g, "i").replace(/I/g, "ı").toLowerCase();
 }
+// "Margari̇n" gibi aksanlı yazımları da eşleştirmek için aksanları sadeleştirir.
+function normText(s) {
+  return trLower(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
 // "1 L", "500 g", "30 adet" gibi ölçüleri karşılaştırılabilir hale getirir.
 function sizesIn(text) {
   const s = trLower(text).replace(/'/g, " ");
@@ -1011,8 +1015,21 @@ function init() {
       }
       if (seq !== searchSeq) return;
       const seen = new Set();
+      const qn = normText(q);
+      const wantButter = /tereyag/.test(qn);
+      const wantMargarine = /margarin/.test(qn);
+      const haystack = (p) => normText(p.title) + " " + normText((p.categories || []).join(" "));
+      const isMargarine = (p) => /margarin/.test(haystack(p));
+      const isButter = (p) => /tereyag/.test(haystack(p));
+      let hidden = 0;
+      const skipByType = (p) => {
+        if (wantButter && !wantMargarine && isMargarine(p)) return true;
+        if (wantMargarine && !wantButter && isButter(p) && !isMargarine(p)) return true;
+        return false;
+      };
       const items = [];
       for (const p of content) {
+        if (skipByType(p)) { hidden++; continue; }
         const offers = (p.productDepotInfoList || [])
           .map((o) => {
             const depot = DEPOT_BY_ID[o.depotId];
@@ -1066,7 +1083,8 @@ function init() {
         const label = u === "kg" ? "₺/Kg" : u === "lt" || u === "l" ? "₺/Lt" : u === "adet" ? "₺/Adet" : `₺/${u}`;
         return `${label} · birim fiyata göre`;
       };
-      const parts = [`<div class="search-head">${ordered.length}${capped ? "+" : ""} ürün · birim fiyata göre</div>`];
+      const hiddenNote = hidden ? ` · ${hidden} ${wantMargarine ? "tereyağı" : "margarin"} gizlendi` : "";
+      const parts = [`<div class="search-head">${ordered.length}${capped ? "+" : ""} ürün · birim fiyata göre${hiddenNote}</div>`];
       let lastRank = -1;
       ordered.forEach((it, i) => {
         const info = unitInfo(it.best);

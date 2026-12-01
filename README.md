@@ -23,6 +23,7 @@ iPhone'da Safari → **Paylaş → Ana Ekrana Ekle** ile uygulama gibi kullanıl
 - Mesafeler, izin verirsen bulunduğun konuma göre hesaplanır; izin yoksa yaklaşık gösterilir.
 - "Aynı üründe şube farkı" kutusu, seçili her ürünün aynı ürün olarak şubeler arasındaki en pahalı fiyatına göre toplam tasarrufu ve bu tutarın hangi ürünlerden geldiğini gösterir; farklı marka veya tür (organik, gezen tavuk, laktozsuz vb.) bu karşılaştırmaya dahil edilmez. "Fark" sütunu ise tek şubede alırsan aynı ürünler için ne kadar fazla ödeyeceğini gösterir.
 - **Ürün ara:** Listeye eklemek için arama kutusuna yaz; API'nin döndürdüğü tüm sonuçlar (100'e kadar) birim fiyatına göre sıralanır, birim fiyat (₺/Lt, ₺/Kg vb.) de gösterilir; tıklayıp listeye ekle.
+- **Tür ayrımı:** API "tereyağı" aramasında margarini de döndürüyor (aynı reyon, "Tereyağı Lezzeti" gibi ürün adları). Arama "tereyağı" içeriyorsa margarin ürünleri, "margarin" içeriyorsa tereyağı ürünleri gizlenir; başlıkta kaç ürünün gizlendiği yazar.
 - **Diğer şubeler:** Ürün detayında fiyatı olmayan şubeler "Diğer şubelerde fiyat yok: …" olarak gösterilir.
 - Sayfa yalnızca kişisel kullanım için, sunucu tarafı yoktur.
 
