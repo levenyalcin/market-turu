@@ -1,6 +1,6 @@
 # Market Turu
 
-Ataşehir'deki altı market şubesinde (Şok, BİM, A101, iki Migros ve CarrefourSA) alışveriş listendeki ürünlerin fiyatlarını karşılaştıran tek dosyalık, mobil öncelikli bir sayfa.
+Ataşehir'deki sekiz market şubesinde (Şok, BİM, A101, iki Migros, CarrefourSA, Tarım Kredi ve Hakmar) alışveriş listendeki ürünlerin fiyatlarını karşılaştıran tek dosyalık, mobil öncelikli bir sayfa.
 
 - **Yayın adresi:** https://levenyalcin.github.io/market-turu/
 - **Veri:** [marketfiyati.org.tr](https://marketfiyati.org.tr) (TÜBİTAK BİLGEM)

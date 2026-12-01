@@ -273,6 +273,8 @@ const DEPOTS = [
   { id: "migros-1096",    market: "Migros",      branch: "Ataşehir MMM",   lat: 40.991962, lon: 29.126373 },
   { id: "carrefour-1057", market: "CarrefourSA", branch: "Metropol Hip",   lat: 40.994923, lon: 29.120820 },
   { id: "migros-5985",    market: "Migros",      branch: "Andromeda Gold", lat: 40.991540, lon: 29.117516 },
+  { id: "tarim_kredi-5181", market: "Tarım Kredi", branch: "Bakkalköy",     lat: 40.978940, lon: 29.117890 },
+  { id: "hakmar-5126",    market: "Hakmar",      branch: "İçerenköy",      lat: 40.975964, lon: 29.121567 },
 ];
 const DEPOT_BY_ID = Object.fromEntries(DEPOTS.map((d) => [d.id, d]));
 const API = "https://api.marketfiyati.org.tr";
@@ -791,7 +793,7 @@ function render(results, distById, located) {
     } else if (r.offers.length > 1) {
       h += `<div class="sole">Şubelerde aynı fiyat; şube farkı yok.</div>`;
     } else {
-      h += `<div class="sole">Bu ürün 6 şubede yalnızca bu markette listeleniyor; karşılaştırılacak şube farkı yok.</div>`;
+      h += `<div class="sole">Bu ürün ${DEPOTS.length} şubede yalnızca bu markette listeleniyor; karşılaştırılacak şube farkı yok.</div>`;
     }
     if (r.options && r.options.length > 1) {
       const optPrices = r.options.map((o) => o.offers[0].price);
