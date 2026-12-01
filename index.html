@@ -202,6 +202,10 @@
     border-bottom: 1px solid var(--line);
   }
   .search-empty { color: var(--muted); font-size: 13px; padding: 10px 12px; }
+  .search-sep {
+    background: var(--bg); color: var(--muted);
+    font-size: 11px; padding: 5px 12px; border-top: 1px solid var(--line);
+  }
   .missing-markets { color: var(--muted); font-size: 11px; padding: 4px 0 2px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 8px 0; border-top: 1px solid var(--line); }
@@ -1033,14 +1037,22 @@ function init() {
         seen.add(key);
         items.push({ title: p.title, brand: p.brand || "", best, count: offers.length });
       }
-      items.sort((a, b) => {
-        const ia = unitInfo(a.best);
-        const ib = unitInfo(b.best);
-        if (ia && ib && ia.unit === ib.unit) return ia.value - ib.value;
-        if (ia && !ib) return -1;
-        if (!ia && ib) return 1;
-        return a.best.price - b.best.price;
+      const unitRank = (info) => {
+        if (!info) return 4;
+        if (info.unit === "kg") return 0;
+        if (info.unit === "lt" || info.unit === "l") return 1;
+        if (info.unit === "adet") return 2;
+        return 3;
+      };
+      const keyed = items.map((it) => ({ it, info: unitInfo(it.best) }));
+      keyed.sort((x, y) => {
+        const rx = unitRank(x.info);
+        const ry = unitRank(y.info);
+        if (rx !== ry) return rx - ry;
+        if (x.info && y.info && x.info.unit === y.info.unit) return x.info.value - y.info.value;
+        return x.it.best.price - y.it.best.price;
       });
+      const ordered = keyed.map((k) => k.it);
       if (!items.length) {
         searchResults.innerHTML = `<div class="search-empty">Sonuç bulunamadı.</div>`;
         searchResults.hidden = false;
@@ -1048,21 +1060,32 @@ function init() {
         return;
       }
       const capped = content.length >= SEARCH_MAX_PAGES * SEARCH_PAGE_SIZE;
-      searchResults.innerHTML =
-        `<div class="search-head">${items.length}${capped ? "+" : ""} ürün · birim fiyata göre</div>` +
-        items
-        .map((it, i) => {
-          const badge = it.best.discount
-            ? ` <span class="badge">indirim${it.best.normal ? " %" + Math.round((it.best.normal - it.best.price) / it.best.normal * 100) : ""}</span>`
-            : "";
-          return `<div class="search-item" data-idx="${i}">
+      const unitHeading = (info) => {
+        if (!info) return "birim fiyat yok · toplam fiyata göre";
+        const u = info.unit;
+        const label = u === "kg" ? "₺/Kg" : u === "lt" || u === "l" ? "₺/Lt" : u === "adet" ? "₺/Adet" : `₺/${u}`;
+        return `${label} · birim fiyata göre`;
+      };
+      const parts = [`<div class="search-head">${ordered.length}${capped ? "+" : ""} ürün · birim fiyata göre</div>`];
+      let lastRank = -1;
+      ordered.forEach((it, i) => {
+        const info = unitInfo(it.best);
+        const rank = unitRank(info);
+        if (rank !== lastRank) {
+          parts.push(`<div class="search-sep">${esc(unitHeading(info))}</div>`);
+          lastRank = rank;
+        }
+        const badge = it.best.discount
+          ? ` <span class="badge">indirim${it.best.normal ? " %" + Math.round((it.best.normal - it.best.price) / it.best.normal * 100) : ""}</span>`
+          : "";
+        parts.push(`<div class="search-item" data-idx="${i}">
             <span class="si-title">${esc(it.title)}${badge}<span class="si-sub">${esc(it.best.market)} · ${esc(it.best.branch)} · ${it.count} şube</span></span>
             <span class="si-price">${tl(it.best.price)}${it.best.unit ? `<span class="si-unit">${esc(it.best.unit)}</span>` : ""}</span>
-          </div>`;
-        })
-        .join("");
+          </div>`);
+      });
+      searchResults.innerHTML = parts.join("");
       searchResults.hidden = false;
-      searchResults._items = items;
+      searchResults._items = ordered;
     } catch (e) {
       searchResults.innerHTML = `<div class="search-empty">Arama hatası.</div>`;
       searchResults.hidden = false;
