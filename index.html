@@ -196,6 +196,11 @@
   .search-item .si-sub { color: var(--muted); font-size: 12px; display: block; }
   .search-item .si-price { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
   .search-item .si-unit { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+  .search-head {
+    position: sticky; top: 0; z-index: 1; background: var(--card);
+    color: var(--muted); font-size: 11px; padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+  }
   .search-empty { color: var(--muted); font-size: 13px; padding: 10px 12px; }
   .missing-markets { color: var(--muted); font-size: 11px; padding: 4px 0 2px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -980,7 +985,7 @@ function init() {
     }
     try {
       const json = await api("/api/v2/search", {
-        keywords: q.trim(), pages: 0, size: 12,
+        keywords: q.trim(), pages: 0, size: 50,
         latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
         depots: DEPOTS.map((d) => d.id),
       });
@@ -988,8 +993,6 @@ function init() {
       const seen = new Set();
       const items = [];
       for (const p of content) {
-        if (seen.has(p.title)) continue;
-        seen.add(p.title);
         const offers = (p.productDepotInfoList || [])
           .map((o) => {
             const depot = DEPOT_BY_ID[o.depotId];
@@ -1006,25 +1009,31 @@ function init() {
         const infos = offers.map((o) => unitInfo(o));
         const sameUnit = infos.every(Boolean) && new Set(infos.map((i) => i.unit)).size === 1;
         const sortedOffers = sameUnit
-           ? offers.slice().sort((a, b) => unitInfo(a).value - unitInfo(b).value)
-           : offers.slice().sort((a, b) => a.price - b.price);
-        items.push({ title: p.title, brand: p.brand || "", best: sortedOffers[0], count: offers.length });
-        if (items.length >= 12) break;
+          ? offers.slice().sort((a, b) => unitInfo(a).value - unitInfo(b).value)
+          : offers.slice().sort((a, b) => a.price - b.price);
+        const best = sortedOffers[0];
+        const key = `${p.title}|${best.price}|${best.unit}|${best.market}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({ title: p.title, brand: p.brand || "", best, count: offers.length });
       }
       items.sort((a, b) => {
         const ia = unitInfo(a.best);
         const ib = unitInfo(b.best);
         if (ia && ib && ia.unit === ib.unit) return ia.value - ib.value;
+        if (ia && !ib) return -1;
+        if (!ia && ib) return 1;
         return a.best.price - b.best.price;
       });
-      items.splice(8);
       if (!items.length) {
         searchResults.innerHTML = `<div class="search-empty">Sonuç bulunamadı.</div>`;
         searchResults.hidden = false;
         searchResults._items = [];
         return;
       }
-      searchResults.innerHTML = items
+      searchResults.innerHTML =
+        `<div class="search-head">${items.length} ürün · birim fiyata göre</div>` +
+        items
         .map((it, i) => {
           const badge = it.best.discount
             ? ` <span class="badge">indirim${it.best.normal ? " %" + Math.round((it.best.normal - it.best.price) / it.best.normal * 100) : ""}</span>`
