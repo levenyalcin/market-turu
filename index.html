@@ -977,19 +977,35 @@ function init() {
   const searchInput = $("#search");
   const searchResults = $("#searchResults");
   let searchTimer = null;
+  let searchSeq = 0;
+  const SEARCH_PAGE_SIZE = 25;
+  const SEARCH_MAX_PAGES = 4;
+  function searchPage(q, page) {
+    return api("/api/v2/search", {
+      keywords: q.trim(), pages: page, size: SEARCH_PAGE_SIZE,
+      latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
+      depots: DEPOTS.map((d) => d.id),
+    })
+      .then((json) => json.content || [])
+      .catch(() => []);
+  }
   async function doSearch(q) {
     if (q.trim().length < 2) {
+      searchSeq++;
       searchResults.hidden = true;
       searchResults.innerHTML = "";
       return;
     }
     try {
-      const json = await api("/api/v2/search", {
-        keywords: q.trim(), pages: 0, size: 50,
-        latitude: HOME.lat, longitude: HOME.lon, distance: RADIUS_KM,
-        depots: DEPOTS.map((d) => d.id),
-      });
-      const content = json.content || [];
+      const seq = ++searchSeq;
+      const first = await Promise.all([0, 1, 2].slice(0, SEARCH_MAX_PAGES).map((p) => searchPage(q, p)));
+      let content = [].concat(...first);
+      const lastPage = first[first.length - 1] || [];
+      if (lastPage.length >= SEARCH_PAGE_SIZE && first.length < SEARCH_MAX_PAGES) {
+        const extra = await searchPage(q, first.length);
+        content = content.concat(extra);
+      }
+      if (seq !== searchSeq) return;
       const seen = new Set();
       const items = [];
       for (const p of content) {
@@ -1031,8 +1047,9 @@ function init() {
         searchResults._items = [];
         return;
       }
+      const capped = content.length >= SEARCH_MAX_PAGES * SEARCH_PAGE_SIZE;
       searchResults.innerHTML =
-        `<div class="search-head">${items.length} ürün · birim fiyata göre</div>` +
+        `<div class="search-head">${items.length}${capped ? "+" : ""} ürün · birim fiyata göre</div>` +
         items
         .map((it, i) => {
           const badge = it.best.discount
