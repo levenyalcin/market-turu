@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7">
+<meta name="robots" content="index, follow">
+<title>Gizlilik Politikası · Market Turu</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --muted: #6c6c70;
+    --line: #e5e5ea;
+    --accent: #0a7d32;
+    --accent-soft: #e8f5ec;
+    --blue: #0a63c9;
+    --shadow: 0 1px 3px rgba(0,0,0,.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #f2f2f7;
+      --muted: #98989d;
+      --line: #2c2c2e;
+      --accent: #4cd964;
+      --accent-soft: #12351c;
+      --blue: #5aa9ff;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-text-size-adjust: 100%;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 18px 14px 60px; }
+  header h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.02em; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip {
+    font-size: 12px; color: var(--muted); background: var(--card);
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px;
+  }
+  .card {
+    background: var(--card); border-radius: 16px; padding: 16px;
+    margin-top: 14px; box-shadow: var(--shadow);
+  }
+  .card h2 { font-size: 16px; margin: 0 0 8px; letter-spacing: -.01em; }
+  .card p { margin: 0 0 10px; font-size: 14px; }
+  .card p:last-child { margin-bottom: 0; }
+  .card ul { margin: 0; padding-left: 20px; font-size: 14px; }
+  .card li { margin-bottom: 6px; }
+  .card li:last-child { margin-bottom: 0; }
+  code {
+    font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 1px 5px;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .note { color: var(--muted); font-size: 12px; }
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; text-align: center; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Gizlilik Politikası</h1>
+    <p>Kişisel yedekleme uygulaması · Google Drive erişimi</p>
+    <div class="chips">
+      <span class="chip">rclone</span>
+      <span class="chip">Google Drive API</span>
+      <span class="chip">drive.file</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <p>Bu sayfa, <strong>levenyalcin</strong> tarafından kişisel yedekleme amacıyla kullanılan
+       <strong>rclone</strong> Google Drive istemcisi için geçerlidir. Uygulama ticari bir hizmet
+       sunmaz; yalnızca hesap sahibinin kendi yedeklerini alması için çalışır.</p>
+    <p class="note">Son güncelleme: Aralık 2026</p>
+  </section>
+
+  <section class="card">
+    <h2>1. Hangi verilere erişilir?</h2>
+    <p>Uygulama, Google Drive API üzerinden <code>drive.file</code> kapsamını kullanır. Bu kapsam
+       yalnızca uygulamanın kendi oluşturduğu dosya ve klasörlere erişim sağlar.</p>
+    <ul>
+      <li>Google Drive hesabınızdaki diğer dosyalar okunmaz, değiştirilmez ve listelenmez.</li>
+      <li>Google hesabınızın şifresi uygulamaya verilmez; erişim OAuth token’ı ile yapılır.</li>
+      <li>Tarayıcıda tutulan alışveriş listesi gibi yerel veriler cihazdan dışarı gönderilmez.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Veriler nasıl kullanılır?</h2>
+    <p>Erişilen veriler yalnızca yedek dosyalarının Google Drive’a yüklenmesi ve gerektiğinde geri
+       yüklenmesi amacıyla kullanılır. Veriler üçüncü taraflarla paylaşılmaz, satılmaz; reklam
+       veya analitik amacıyla işlenmez.</p>
+  </section>
+
+  <section class="card">
+    <h2>3. Saklama ve silme</h2>
+    <p>Yedek dosyaları, hesap sahibi tarafından silinene kadar Google Drive hesabında saklanır.
+       Saklama süresi ve temizlik tamamen hesap sahibinin kontrolündedir. Yerel kopyalar da hesap
+       sahibinin kendi bilgisayarında tutulur.</p>
+  </section>
+
+  <section class="card">
+    <h2>4. Erişimin iptali</h2>
+    <p>Uygulamanın erişimini istediğiniz zaman
+       <a href="https://myaccount.google.com/permissions" rel="noopener">Google Hesabı → Güvenlik →
+       Üçüncü taraf uygulamalar</a> sayfasından kaldırabilirsiniz. Erişim kaldırıldığında uygulama
+       yeni yedek yükleyemez.</p>
+  </section>
+
+  <section class="card">
+    <h2>5. İletişim</h2>
+    <p>Sorular ve talepler için:
+       <a href="https://github.com/levenyalcin" rel="noopener">github.com/levenyalcin</a></p>
+  </section>
+
+  <footer>
+    <a href="./">← Market Turu</a>
+  </footer>
+</div>
+</body>
+</html>
